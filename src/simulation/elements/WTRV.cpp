@@ -74,7 +74,7 @@ static int update(UPDATE_FUNC_ARGS)
 	}
 	if(sim->hv[int(y/CELL)][int(y/CELL)]<258.15 && parts[i].temp<273.15){
 		if(sim->rng.chance(1,200)) sim->part_change_type(i,x,y,PT_SNOW);
-		parts[i].ctype = PT_DSTW;
+		parts[i].ctype = ST;
 	}
 	
 	if(parts[i].type==PT_WTRV && parts[i].temp>1273&&parts[i].ctype==PT_FIRE){
