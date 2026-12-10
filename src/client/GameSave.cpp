@@ -1320,8 +1320,11 @@ void GameSave::readOPS(const std::vector<char> &data)
 				//Attach the two particles
 				particles[i].ctype |= 2;
 				particles[i].tmp = linkedIndex;
-				particles[linkedIndex].ctype |= 4;
-				particles[linkedIndex].tmp2 = i;
+				if (particles[linkedIndex].type == PT_SOAP)
+				{
+					particles[linkedIndex].ctype |= 4;
+					particles[linkedIndex].tmp2 = i;
+				}
 			}
 		}
 	}
