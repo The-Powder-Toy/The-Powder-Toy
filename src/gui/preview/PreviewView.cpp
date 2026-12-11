@@ -118,7 +118,7 @@ PreviewView::PreviewView(std::unique_ptr<VideoBuffer> newSavePreview):
 	missingElementsButton->Visible = false;
 	AddComponent(missingElementsButton);
 
-	fromNewerVersionButton = new ui::Button({ 0, 0 }, ui::Point(148, 19), "Save from newer version");
+	fromNewerVersionButton = new ui::Button({ 0, 0 }, ui::Point(148, 19), "");
 	fromNewerVersionButton->Appearance.HorizontalAlign = ui::Appearance::AlignCentre;
 	fromNewerVersionButton->Appearance.VerticalAlign = ui::Appearance::AlignMiddle;
 	fromNewerVersionButton->SetIcon(IconReport);
@@ -526,6 +526,7 @@ void PreviewView::UpdateLoadStatus()
 	auto showButton = [&y](ui::Button *button) {
 		if (button->Visible)
 		{
+			button->Size.X = Graphics::TextSize(button->GetText()).X + 40;
 			button->Position = { XRES / 2 - button->Size.X - 3, y };
 			y -= button->Size.Y + 3;
 		}
@@ -594,6 +595,14 @@ void PreviewView::NotifySaveChanged(PreviewModel * sender)
 				savePreview->ResizeToFit(RES / 2, true);
 			missingElementsButton->Visible = missingElements;
 			fromNewerVersionButton->Visible = fromNewerVersion;
+			if (fromUnstableVersion)
+			{
+				fromNewerVersionButton->SetText("Save from snapshot or beta");
+			}
+			else
+			{
+				fromNewerVersionButton->SetText("Save from newer version");
+			}
 			UpdateLoadStatus();
 		}
 		else if (!sender->GetCanOpen())
