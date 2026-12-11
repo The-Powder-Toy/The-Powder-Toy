@@ -69,15 +69,25 @@ static int update(UPDATE_FUNC_ARGS)
 		}
 	}
 
+	if(parts[i].temp<253.15){
+	if(sim->rng.chance(1,10)){
+			sim->part_change_type(i,x,y,PT_RIME);
+			return 1;
+		}
+		return 0;
+	}
+
 	if(parts[i].temp<373.15 && sim->rng.chance(1,200)){
 		sim->part_change_type(i,x,y,PT_DSTW);
+		return 1;
 	}
 	if(sim->hv[int(y/CELL)][int(y/CELL)]<258.15 && parts[i].temp<273.15){
 		if(sim->rng.chance(1,200)) sim->part_change_type(i,x,y,PT_SNOW);
-		parts[i].ctype = ST;
+		parts[i].ctype = PT_DSTW;
+		return 1;
 	}
 	
-	if(parts[i].type==PT_WTRV && parts[i].temp>1273&&parts[i].ctype==PT_FIRE){
+	if(parts[i].temp>1273&&parts[i].ctype==PT_FIRE){
 		parts[i].temp-=parts[i].temp/1000;
 	}
 	return 0;
