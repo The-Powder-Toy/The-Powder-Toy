@@ -2608,11 +2608,6 @@ bool SimulationImpl::TransitionPhase(int i, const Neighbourhood &neighbourhood)
 				{
 					t = elements[t].LowTemperatureTransition;
 				}
-				else if (t == PT_WTRV)
-				{
-					//@ WTRV -> RIME/DSTW
-					t = (pt < 273.0f) ? PT_RIME : PT_DSTW;
-				}
 				else if (t == PT_LAVA)
 				{
 					if (parts[i].ctype > 0 && parts[i].ctype < PT_NUM && parts[i].ctype != PT_LAVA && elements[parts[i].ctype].Enabled)
