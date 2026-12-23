@@ -106,8 +106,8 @@ static int update(UPDATE_FUNC_ARGS)
 							rr = pmap[yCurrent][xCurrent];
 
 						// Checks for when to stop:
-						//	1: if .tmp isn't set, and the element in this spot is the ctype, then stop
-						//	2: if .tmp is set, stop when the length limit reaches 0
+						// 1: if .tmp isn't set, and the element in this spot is the ctype, then stop
+						// 2: if .tmp is set, stop when the length limit reaches 0
 						if ((!localCopyLength && TYP(rr) == ctype && (ctype != PT_LIFE || parts[ID(rr)].ctype == ctypeExtra))
 								|| !--partsRemaining)
 						{
@@ -158,22 +158,16 @@ static int update(UPDATE_FUNC_ARGS)
 							if (type == PT_SPRK) // spark hack
 								sim->part_change_type(p, xCopyTo, yCopyTo, PT_SPRK);
 
-							if (isEnergy)
-								parts[p] = parts[ID(sim->photons[yCurrent][xCurrent])];
-							else if (type != PT_FIGH)
-								parts[p] = parts[ID(pmap[yCurrent][xCurrent])];
-							else
+							if (type == PT_FIGH)
 							{
-								// FIGH needs special rules
-								const auto& other = parts[ID(pmap[yCurrent][xCurrent])];
+								const auto& other = parts[ID(sim->photons[yCurrent][xCurrent])];
 
-								// need to keep .tmp consistent: it points to fighter metadata
+								// Copy all particle properties but keep newly allocated .tmp
 								auto old_tmp = parts[p].tmp;
 								parts[p] = other;
 								parts[p].tmp = old_tmp;
 
-								// Update the new fighter's metadata
-								// Do not attempt to copy kinematics of legs - overwritten next frame anyway
+								// Copy fighter's powers
 								if (other.tmp >= 0 && other.tmp < MAX_FIGHTERS)
 								{
 									const playerst& source_pst = sim->fighters[other.tmp];
@@ -183,6 +177,10 @@ static int update(UPDATE_FUNC_ARGS)
 									this_pst.elem = source_pst.elem;
 								}
 							}
+							else if (isEnergy)
+								parts[p] = parts[ID(sim->photons[yCurrent][xCurrent])];
+							else
+								parts[p] = parts[ID(pmap[yCurrent][xCurrent])];
 
 							parts[p].x = float(xCopyTo);
 							parts[p].y = float(yCopyTo);

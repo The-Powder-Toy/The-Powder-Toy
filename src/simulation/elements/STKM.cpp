@@ -61,12 +61,12 @@ void Element::Element_STKM()
 
 // Field .tmp is used by FIGH
 
-// Normal gait (target 0.8f)
-float paramsBest[13] = {10.99, 0.707861, 6.46488, 0.57078, -0.775594, 0.756983, 7.89624, 0.208891, 0.356459, 0.366157, 0.129568, 0.953543, -0.919775};
-// Fast gait (target 1.2f)
-float paramsFast[13] = {10.9053, 0.696392, 6.45738, 0.684548, -0.8, 0.8, 7.66924, 0.386053, 0.537031, 0.0526862, 0.176239, 0.980492, -1.01767};
-// Slow gait (target 0.4f)
-float paramsSlow[13] = {10.99, 0.9, 6.50731, 0.384986, -0.713069, 0.740817, 8.01324, 0.262807, 0.477572, 0.25135, 0.188304, 0.732634, -0.798867};
+// Normal gait (target 0.4f)
+float paramsBest[13] = {10, 10.090682914796, 0.89717261264657, -1.268945178034, 0.44655385306516, -0.68495445861496, 0.8, 6.1987053736022, 0.88111724529118, 0.36512278918849, 0.15452689957709, 0.23043326216284, 0.31770357437133};
+// Fast gait (target 0.55f)
+float paramsFast[13] = {11.114181668948, 10.744393238961, 0.52823157376767, -1.3267073962563, 0.96653610292854, -0.69357787632899, 0.75908948768496, 6.126644152877, 0.87008860850569, 0.01, 0.18002424019699, 0.54150956660749, 0.20281244701727};
+// Slow gait (target 0.2f)
+float paramsSlow[13] = {14.654655369852, 9.4915787499574, 0.47408131370398, -0.23984384232173, 0.57475050973046, -0.51156675894242, 0.42267692115283, 6.1579161930054, 0.57631387942269, 0.066732480640115, 0.1952936154801, 0.36332358218767, 0.12479241573927};
 
 static int update(UPDATE_FUNC_ARGS)
 {
@@ -139,28 +139,25 @@ void normalize(Vec2<float>& vec)
 		vec = vec * (1/len);
 }
 
-// Enforce a joint constraint between points end1 and end2
-void simJoint(Vec2<float>& end1, Vec2<float>& end2, float dist)
-{
-	Vec2<float> diff = end1 - end2;
-	float len = lenVec(diff);
-	float perc = len < 0.001f ? -1.0f : (len - dist)/len;
-	Vec2<float> adj = diff*(0.5f*perc);
-
-	end1 -= adj;
-	end2 += adj;
-}
-
 // Enforce a spring constraint between points end1 and end2.
 // Takes rest length, stiffness, returns acceleration
 Vec2<float> simSpring(Vec2<float> end1, Vec2<float> end2, float rest, float stiff)
 {
 	Vec2<float> diff = end1 - end2;
 	float len = lenVec(diff);
-	float perc = (len - rest)/rest;
+	float perc = len < 0.001f ? -1.0f : (len - rest)/len;
 	Vec2<float> adj = diff*(0.5f*stiff*perc);
 
 	return adj;
+}
+
+// Enforce a joint constraint between points end1 and end2
+void simJoint(Vec2<float>& end1, Vec2<float>& end2, float dist)
+{
+	Vec2<float> adj = simSpring(end1, end2, dist, 1.0f);
+
+	end1 -= adj;
+	end2 += adj;
 }
 
 // Scalar product of two vectors
@@ -215,6 +212,10 @@ bool collide(Simulation* sim, int t, Vec2<float> prev, Vec2<float>& curr, bool m
 	int steps = std::max(std::abs(end.X - begin.X), std::abs(end.Y - begin.Y));
 	Vec2<float> delta = curr - prev;
 	bool slipAny = false;
+
+	// Put an upper bound on the number of steps.
+	// Since we ignore EDGE_LOOP mode here, the bound below is fine.
+	steps = std::clamp(steps, 0, XRES+YRES);
 
 	if (steps > 0)
 	{
@@ -491,14 +492,14 @@ void Element_STKM_interact(Simulation *sim, playerst *playerp, int i, int x, int
 
 		if (TYP(r)==PT_BHOL || TYP(r)==PT_NBHL)
 		{
-			sim->parts[i].life = 0;
+			sim->kill_part(i);
 			return;
 		}
 
 		if ((TYP(r)==PT_VOID || (TYP(r)==PT_PVOD && sim->parts[ID(r)].life==10)) &&
 				(!sim->parts[ID(r)].ctype || (sim->parts[ID(r)].ctype==sim->parts[i].type)!=(sim->parts[ID(r)].tmp&1)))
 		{
-			sim->parts[i].life = 0;
+			sim->kill_part(i);
 			return;
 		}
 
@@ -773,15 +774,15 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 		// Terminate jump on contact with the ground
 		Vec2<float> downFoot1 = playerp->legs[1] + downVec;
 		Vec2<float> downFoot3 = playerp->legs[3] + downVec;
-		if (collide(sim, t, playerp->legs[1], downFoot1) || collide(sim, t, playerp->legs[3], downFoot3))
+		if (playerp->isJumping && (collide(sim, t, playerp->legs[1], downFoot1) || collide(sim, t, playerp->legs[3], downFoot3)))
+		{
 			playerp->isJumping = false;
 
-		// Try to keep legs apart
-		if (playerp->isJumping)
-		{
-			auto adj = simSpring(playerp->legs[1], playerp->legs[3], 7, 0.2f);
-			playerp->accs[1] -= adj;
-			playerp->accs[3] += adj;
+			// Reduce horizontal velocity on contact
+			Vec2<float> headVel{parts[i].vx, parts[i].vy};
+			headVel = downVec*scalarProd(headVel, downVec) + horizVec*0.1f*scalarProd(headVel, horizVec);
+			parts[i].vx = headVel.X;
+			parts[i].vy = headVel.Y;
 		}
 
 		if (playerp->gaitTimer > 0)
@@ -815,10 +816,10 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 				{
 					int swingFoot = playerp->gaitState; // Swing foot number is the same as gaitState
 					Vec2<float> downFoot = playerp->legs[swingFoot] + downVec;
-					if (lrPressed && collide(sim, t, playerp->legs[playerp->gaitState], downFoot))
+					if (lrPressed && collide(sim, t, playerp->legs[swingFoot], downFoot))
 					{
 						playerp->gaitState = (playerp->gaitState+1) % 4;
-						playerp->gaitTimer = (int)(params[6] / dt);
+						playerp->gaitTimer = (int)(params[0] / dt);
 					}
 				}
 				break;
@@ -834,12 +835,12 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 			Vec2<float> adj{0, 0};
 
 			// Extend the stance leg
-			adj = simSpring(playerp->legs[stanceFoot], dummyHead, params[0], params[1]);
+			adj = simSpring(playerp->legs[stanceFoot], dummyHead, params[1], params[2]);
 			playerp->accs[stanceFoot] -= adj;
 			headAcc += adj*(dt*dt);
 
 			// Contract the swing leg
-			adj = simSpring(playerp->legs[swingFoot], dummyHead, params[2], params[3]);
+			adj = simSpring(playerp->legs[swingFoot], dummyHead, params[7], params[8]);
 			playerp->accs[swingFoot] -= adj;
 			headAcc += adj*(dt*dt);
 
@@ -850,11 +851,11 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 			Vec2<float> perpVec{legVec.Y, -legVec.X}; // (Normalized) perpendicular vector
 			normalize(perpVec);
 
-			float angleRef = float(direction)*params[7];
+			float angleRef = float(direction)*params[9];
 			float angleCurr = (legVec.X || legVec.Y) ? std::atan2(crossProd(legVec, downVec), scalarProd(legVec, downVec)) : 0;
 			float omegaRef = float(direction)*params[10];
 			float omegaCurr = scalarProd(perpVec, swingVel);
-			float coeff = params[8]*(angleRef - angleCurr) + params[9]*(omegaRef - omegaCurr);
+			float coeff = params[11]*(angleRef - angleCurr) + params[12]*(omegaRef - omegaCurr);
 
 			adj = perpVec*coeff;
 			playerp->accs[swingFoot] += adj;
@@ -866,11 +867,11 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 			perpVec = Vec2<float>(legVec.Y, -legVec.X);
 			normalize(perpVec);
 
-			angleRef = float(direction)*params[12];
+			angleRef = float(direction)*params[3];
 			angleCurr = (legVec.X || legVec.Y) ? std::atan2(crossProd(legVec, downVec), scalarProd(legVec, downVec)) : 0;
-			omegaRef = float(direction)*params[11];
+			omegaRef = float(direction)*params[4];
 			omegaCurr = scalarProd(perpVec, headVel);
-			coeff = params[4]*(angleRef - angleCurr) + params[5]*(omegaRef - omegaCurr);
+			coeff = params[5]*(angleRef - angleCurr) + params[6]*(omegaRef - omegaCurr);
 
 			adj = perpVec*coeff;
 			headAcc += adj*(dt*dt);
@@ -1188,8 +1189,8 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 	}
 
 	// Update head velocity
-	parts[i].vx += headAcc.X;
-	parts[i].vy += headAcc.Y;
+	parts[i].vx = restrict_flt(parts[i].vx + headAcc.X, -MAX_VELOCITY, MAX_VELOCITY);
+	parts[i].vy = restrict_flt(parts[i].vy + headAcc.Y, -MAX_VELOCITY, MAX_VELOCITY);
 
 	// Slow down STKM when swimming
 	if (swimming)
@@ -1281,6 +1282,16 @@ int Element_STKM_run_stickman(playerst *playerp, UPDATE_FUNC_ARGS)
 	// Pressure causes harm unless we have FAN power
 	if (!playerp->fan && (sim->pv[y/CELL][x/CELL] > 10.0f || sim->pv[y/CELL][x/CELL] < -10.0f))
 		parts[i].life--;
+
+	// Extreme stretching kills stickmen
+	for (int leg = 0; leg < 4; leg++)
+	{
+		if (std::abs(parts[i].x - playerp->legs[leg].X) > XRES || std::abs(parts[i].y - playerp->legs[leg].Y) > YRES)
+		{
+			die(sim, playerp, i);
+			return 1;
+		}
+	}
 
 	// Keep body temperature
 	parts[i].temp = 36.6f + 273.15f;
@@ -1623,18 +1634,27 @@ int Element_STKM_run_stickman_legacy(playerst *playerp, UPDATE_FUNC_ARGS)
 			playerp->accs[3] += movingDir*rocketBootsFeetEffect;
 
 			// PLSM trail
-			for (int leg=0; leg<2; leg++)
+			for (int cdir=1; cdir<=2; cdir++)
 			{
-				if (leg==1 && (((int)(playerp->comm)&0x02) == 0x02))
-					continue;
-
-				int footX = int(playerp->legs[leg*2+1].X), footY = int(playerp->legs[leg*2+1].Y);
-				int np = sim->create_part(-1, footX, footY, PT_PLSM);
-				if (np>=0)
+				if (((int)(playerp->comm)&cdir) == cdir)
 				{
-					parts[np].vx = parts[i].vx - 25.0f*movingDir.X;
-					parts[np].vy = parts[i].vy - 25.0f*movingDir.Y;
-					parts[np].life += 30;
+					for (int leg=0; leg<2; leg++)
+					{
+						if (cdir==1 && leg==1 && (((int)(playerp->comm)&0x02) == 0x02))
+							continue;
+						if (cdir==2 && leg==0 && (((int)(playerp->comm)&0x01) == 0x01))
+							continue;
+
+						int footX = int(playerp->legs[leg*2+1].X), footY = int(playerp->legs[leg*2+1].Y);
+						int np = sim->create_part(-1, footX, footY, PT_PLSM);
+						if (np>=0)
+						{
+							float sign = cdir==1 ? 1.0f : -1.0f;
+							parts[np].vx = parts[i].vx + 25.0f*sign*downDir.Y;
+							parts[np].vy = parts[i].vy - 25.0f*sign*downDir.X;
+							parts[np].life += 30;
+						}
+					}
 				}
 			}
 		}

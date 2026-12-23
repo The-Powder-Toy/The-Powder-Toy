@@ -662,7 +662,7 @@ void Renderer::render_parts()
 
 						for (int eps1 = -1; eps1 < 2; eps1 += 2)
 							for (int eps2 = -1; eps2 < 2; eps2 += 2)
-								DrawLine(hv + dv*eps1, hv + lv*eps2, RGB(colr, colg, colb));
+								BlendLine(hv + dv*eps1, hv + lv*eps2, RGBA(colr, colg, colb, transp));
 					}
 					else if (t == PT_STKM)
 					{
@@ -687,12 +687,15 @@ void Renderer::render_parts()
 					Vec2<int> neck{int(round(dwn.X*3.0f)), int(round(dwn.Y*3.0f))};
 
 					// Legs
-					for (int leg = 0; leg < 4; leg += 2)
+					for (int leg : {0, 2})
 					{
 						auto colour = RGBA(legr, legg, legb, transp);
-						BlendLine(hv + neck, { int(cplayer->legs[leg].X), int(cplayer->legs[leg].Y) }, colour);
-						BlendLine({ int(cplayer->legs[leg].X), int(cplayer->legs[leg].Y) },
-								{ int(cplayer->legs[leg+1].X), int(cplayer->legs[leg+1].Y) }, colour);
+						auto rect = GetClipRect();
+						auto point = Vec2<int>{ int(cplayer->legs[leg].X), int(cplayer->legs[leg].Y) }.Clamp(rect);
+						auto npoint = Vec2<int>{ int(cplayer->legs[leg+1].X), int(cplayer->legs[leg+1].Y) }.Clamp(rect);
+
+						BlendLine(hv + neck, point, colour);
+						BlendLine(point, npoint, colour);
 					}
 
 					if (cplayer->rocketBoots)
